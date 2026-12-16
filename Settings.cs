@@ -63,6 +63,18 @@ public class Settings : ISettings
     [Menu("Sort To Stash Button Size", "Size in pixels of the gold arrow button on your inventory")]
     public RangeNode<int> SortToStashButtonSize { get; set; } = new(74, 16, 150);
 
+    [Menu("Take From Stash Button Colour", "The button under your stash")]
+    public ColorNode TakeButtonColor { get; set; } = new(Color.FromArgb(255, 90, 160, 255));
+
+    [Menu("Take From Stash Top Button Colour", "The button above your stash")]
+    public ColorNode TakeTopButtonColor { get; set; } = new(Color.FromArgb(255, 225, 110, 255));
+
+    [Menu("Move to Stash Button Colour", "The first button above your inventory")]
+    public ColorNode MoveToStashButtonColor { get; set; } = new(Color.FromArgb(255, 255, 105, 60));
+
+    [Menu("Sort To Stash Button Colour", "The second button above your inventory")]
+    public ColorNode SortToStashButtonColor { get; set; } = new(Color.FromArgb(255, 255, 215, 40));
+
     // False until the saved size from before the default was doubled has been updated once
     [IgnoreMenu]
     public bool StashButtonSizeDoubled { get; set; }

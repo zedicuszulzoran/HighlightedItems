@@ -54,8 +54,10 @@ public partial class HighlightedItems : BaseSettingsPlugin<Settings>
         MigrateLegacySavedFilters();
         MigrateStashRules();
         DoubleStashButtonOnce();
-        Graphics.InitImage(Path.Combine(DirectoryFullName, "images\\pick.png").Replace('\\', '/'), false);
-        Graphics.InitImage(Path.Combine(DirectoryFullName, "images\\pickL.png").Replace('\\', '/'), false);
+        Graphics.InitImage(Path.Combine(DirectoryFullName, "images\\arrowD.png").Replace('\\', '/'), false);
+        Graphics.InitImage(Path.Combine(DirectoryFullName, "images\\arrowL.png").Replace('\\', '/'), false);
+        // EndgameHelper puts its button here, so they line up and match in size
+        GameController.PluginBridge.SaveMethod("HighlightedItems.NextButtonSpot", NextButtonSpot);
 
         return true;
     }
@@ -432,11 +434,11 @@ public partial class HighlightedItems : BaseSettingsPlugin<Settings>
                 : stashRect.BottomRight + new Vector2(-43, 10);
             var buttonRect = new RectangleF(buttonPos.X, buttonPos.Y, buttonSize, buttonSize);
 
-            Graphics.DrawImage("pick.png", buttonRect);
+            Graphics.DrawImage("arrowD.png", buttonRect, Settings.TakeButtonColor);
 
             // second button above stash grid top-left: inventory dump icon flipped 180°
             var topButtonRect = new RectangleF(stashRect.Left + buttonSize / 2, stashRect.Top - buttonSize, buttonSize, buttonSize);
-            Graphics.DrawImage("pickL.png", topButtonRect, FlippedUv);
+            Graphics.DrawImage("arrowL.png", topButtonRect, FlippedUv, Settings.TakeTopButtonColor);
 
             var highlightedItems = GetHighlightedItems(inventory, itemFilter);
             highlightedItemsFound = highlightedItems.Any();
@@ -489,7 +491,7 @@ public partial class HighlightedItems : BaseSettingsPlugin<Settings>
             {
                 var r = stashElement.GetClientRectCache;
                 var greyRect = new RectangleF(r.Left + buttonSize / 2, r.Top - buttonSize, buttonSize, buttonSize);
-                Graphics.DrawImage("pickL.png", greyRect, FlippedUv, Color.Gray);
+                Graphics.DrawImage("arrowL.png", greyRect, FlippedUv, Color.Gray);
                 if (IsButtonPressed(greyRect))
                     DebugWindow.LogError("HighlightedItems: can't read this stash tab (no inventory found)");
             }
@@ -513,9 +515,7 @@ public partial class HighlightedItems : BaseSettingsPlugin<Settings>
             {
                 //Determine Inventory Pickup Button position and draw
                 float stashButtonSize = Settings.MoveToStashButtonSize;
-                var buttonPos = Settings.UseCustomMoveToStashButtonPosition
-                    ? Settings.CustomMoveToStashButtonPosition
-                    : inventoryRect.TopLeft + new Vector2(stashButtonSize / 2, -stashButtonSize);
+                var buttonPos = MoveToStashButtonPosition(inventoryRect);
                 var buttonRect = new RectangleF(buttonPos.X, buttonPos.Y, stashButtonSize, stashButtonSize);
 
                 if (isCustomFilter)
@@ -532,7 +532,7 @@ public partial class HighlightedItems : BaseSettingsPlugin<Settings>
                     }
                 }
 
-                Graphics.DrawImage("pickL.png", buttonRect);
+                Graphics.DrawImage("arrowL.png", buttonRect, Settings.MoveToStashButtonColor);
                 if (IsButtonPressed(buttonRect) ||
                     Input.IsKeyDown(Settings.MoveToStashHotkey.Value) ||
                     Settings.UseMoveToInventoryAsMoveToStashWhenNoHighlights &&
@@ -551,8 +551,8 @@ public partial class HighlightedItems : BaseSettingsPlugin<Settings>
 
                 if (Settings.SortButtonEnable && InGameState.IngameUi.StashElement.IsVisible)
                 {
-                    var sortRect = new RectangleF(buttonRect.Right + 6, buttonRect.Top, Settings.SortToStashButtonSize, Settings.SortToStashButtonSize);
-                    Graphics.DrawImage("pickL.png", sortRect, Color.Gold);
+                    var sortRect = new RectangleF(buttonRect.Right + ButtonGap, buttonRect.Top, Settings.SortToStashButtonSize, Settings.SortToStashButtonSize);
+                    Graphics.DrawImage("arrowL.png", sortRect, Settings.SortToStashButtonColor);
                     if (_currentOperation == null && (IsButtonPressed(sortRect) || Input.IsKeyDown(Settings.SortToStashHotkey.Value)))
                         _currentOperation = MoveItemsByRules();
                 }
@@ -858,6 +858,25 @@ public partial class HighlightedItems : BaseSettingsPlugin<Settings>
         _mouseStateForRect[buttonRect] = isPressed;
         return isPressed &&
                prevState == false;
+    }
+
+    private const int ButtonGap = 6;
+
+    private Vector2 MoveToStashButtonPosition(RectangleF inventoryRect)
+    {
+        float size = Settings.MoveToStashButtonSize;
+        return Settings.UseCustomMoveToStashButtonPosition ? Settings.CustomMoveToStashButtonPosition : inventoryRect.TopLeft + new Vector2(size / 2, -size);
+    }
+
+    // A free place in line with the inventory buttons: left of them when there's room over the bag, or else right, where the flasks can be close
+    private RectangleF NextButtonSpot()
+    {
+        if (!Settings.Enable) return default;
+        var bag = InGameState.IngameUi.InventoryPanel[2].GetClientRectCache;
+        var first = MoveToStashButtonPosition(bag);
+        float size = Settings.MoveToStashButtonSize, left = first.X - size - ButtonGap;
+        float x = left >= bag.Left ? left : first.X + size + ButtonGap + Settings.SortToStashButtonSize + ButtonGap;
+        return new RectangleF(x, first.Y, size, size);
     }
 
     private bool CanClickButtons => !Settings.VerifyButtonIsNotObstructed || !ImGui.GetIO().WantCaptureMouse;
