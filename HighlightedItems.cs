@@ -473,6 +473,10 @@ public partial class HighlightedItems : BaseSettingsPlugin<Settings>
             Graphics.DrawText($"{countText}", countPos with { X = countPos.X - 2 }, Color.White, FontAlign.Right);
             }
 
+            string[] takeTip = ["TAKE FROM STASH", "Moves the highlighted items in this", "stash tab into your inventory."];
+            ButtonTip(buttonRect, Settings.TakeButtonColor, takeTip);
+            ButtonTip(topButtonRect, Settings.TakeTopButtonColor, [.. takeTip, "Does the same as the button under the stash."]);
+
             if (IsButtonPressed(buttonRect) ||
                 IsButtonPressed(topButtonRect) ||
                 Input.IsKeyDown(Settings.MoveToInventoryHotkey.Value))
@@ -492,6 +496,7 @@ public partial class HighlightedItems : BaseSettingsPlugin<Settings>
                 var r = stashElement.GetClientRectCache;
                 var greyRect = new RectangleF(r.Left + buttonSize / 2, r.Top - buttonSize, buttonSize, buttonSize);
                 Graphics.DrawImage("arrowL.png", greyRect, FlippedUv, Color.Gray);
+                ButtonTip(greyRect, Color.Gray, "CAN'T READ THIS TAB", "Try clicking the stash tab again.");
                 if (IsButtonPressed(greyRect))
                     DebugWindow.LogError("HighlightedItems: can't read this stash tab (no inventory found)");
             }
@@ -533,6 +538,7 @@ public partial class HighlightedItems : BaseSettingsPlugin<Settings>
                 }
 
                 Graphics.DrawImage("arrowL.png", buttonRect, Settings.MoveToStashButtonColor);
+                ButtonTip(buttonRect, Settings.MoveToStashButtonColor, "MOVE TO STASH", isCustomFilter ? "Moves the items that match your filter" : "Moves everything in your inventory", "into the stash tab that's open.", "Ignored inventory squares stay put.");
                 if (IsButtonPressed(buttonRect) ||
                     Input.IsKeyDown(Settings.MoveToStashHotkey.Value) ||
                     Settings.UseMoveToInventoryAsMoveToStashWhenNoHighlights &&
@@ -553,6 +559,7 @@ public partial class HighlightedItems : BaseSettingsPlugin<Settings>
                 {
                     var sortRect = new RectangleF(buttonRect.Right + ButtonGap, buttonRect.Top, Settings.SortToStashButtonSize, Settings.SortToStashButtonSize);
                     Graphics.DrawImage("arrowL.png", sortRect, Settings.SortToStashButtonColor);
+                    ButtonTip(sortRect, Settings.SortToStashButtonColor, "SORT TO STASH", "Moves each item to the right stash tab,", "using your sorting rules.");
                     if (_currentOperation == null && (IsButtonPressed(sortRect) || Input.IsKeyDown(Settings.SortToStashHotkey.Value)))
                         _currentOperation = MoveItemsByRules();
                 }

@@ -63,6 +63,9 @@ public class Settings : ISettings
     [Menu("Sort To Stash Button Size", "Size in pixels of the gold arrow button on your inventory")]
     public RangeNode<int> SortToStashButtonSize { get; set; } = new(74, 16, 150);
 
+    [Menu("Show Button Tooltips", "Says what each button does when you hover over it")]
+    public ToggleNode ShowButtonTips { get; set; } = new(true);
+
     [Menu("Take From Stash Button Colour", "The button under your stash")]
     public ColorNode TakeButtonColor { get; set; } = new(Color.FromArgb(255, 90, 160, 255));
 

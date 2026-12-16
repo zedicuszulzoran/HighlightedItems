@@ -14,6 +14,7 @@ namespace TextSizing
 
         public RangeNode<float> ItemCounts { get; set; } = new(Default, Min, Max);
         public RangeNode<float> FilterWindow { get; set; } = new(Default, Min, Max);
+        public RangeNode<float> ButtonTips { get; set; } = new(Default, Min, Max);
         public RangeNode<float> DebugText { get; set; } = new(Default, Min, Max);
     }
 
