@@ -25,7 +25,7 @@ using Vector2 = System.Numerics.Vector2;
 
 namespace HighlightedItems;
 
-public class HighlightedItems : BaseSettingsPlugin<Settings>
+public partial class HighlightedItems : BaseSettingsPlugin<Settings>
 {
     private SyncTask<bool> _currentOperation;
     private string _customStashFilter = "";
@@ -52,10 +52,27 @@ public class HighlightedItems : BaseSettingsPlugin<Settings>
     public override bool Initialise()
     {
         MigrateLegacySavedFilters();
+        MigrateStashRules();
+        DoubleStashButtonOnce();
         Graphics.InitImage(Path.Combine(DirectoryFullName, "images\\pick.png").Replace('\\', '/'), false);
         Graphics.InitImage(Path.Combine(DirectoryFullName, "images\\pickL.png").Replace('\\', '/'), false);
 
         return true;
+    }
+
+    // Doubles the saved size of the "move to stash" button once. After that the slider is left alone.
+    private void DoubleStashButtonOnce()
+    {
+        const int oldSize = 37;
+        if (Settings.StashButtonSizeDoubled) return;
+        Settings.StashButtonSizeDoubled = true;
+        if (Settings.MoveToStashButtonSize.Value != oldSize) return;
+
+        Settings.MoveToStashButtonSize.Value = oldSize * 2;
+        if (!Settings.UseCustomMoveToStashButtonPosition) return;
+        // Grow upwards and evenly to both sides, so the button doesn't cover the inventory below it
+        var position = Settings.CustomMoveToStashButtonPosition.Value;
+        Settings.CustomMoveToStashButtonPosition.Value = Vector2.Max(Vector2.Zero, position - new Vector2(oldSize / 2f, oldSize));
     }
 
     public override void AreaChange(AreaInstance area)
@@ -66,6 +83,8 @@ public class HighlightedItems : BaseSettingsPlugin<Settings>
     public override void DrawSettings()
     {
         base.DrawSettings();
+        DrawDumpTabSetting();
+        DrawStashRulesSettings();
         DrawIgnoredCellsSettings();
     }
 
@@ -106,6 +125,7 @@ public class HighlightedItems : BaseSettingsPlugin<Settings>
     {
         if (!showWindow) return null;
         
+        using var _textSize = TextSizing.TextSize.Window(Settings.TextSizes.FilterWindow);
         Settings.SavedFilters ??= [];
         Settings.SavedFilterEntries ??= [];
         ImGui.SetNextWindowSize(new Vector2(440, 560), ImGuiCond.FirstUseEver);
@@ -373,6 +393,7 @@ public class HighlightedItems : BaseSettingsPlugin<Settings>
 
     public override void Render()
     {
+        DrawTabDebug();
         if (_currentOperation != null)
         {
             DebugWindow.LogMsg("Running the inventory dump procedure...");
@@ -390,14 +411,13 @@ public class HighlightedItems : BaseSettingsPlugin<Settings>
         if (!Settings.Enable)
             return;
         
-        var (inventory, rectElement) = (InGameState.IngameUi.StashElement, InGameState.IngameUi.GuildStashElement) switch
-        {
-            ({ IsVisible: true, VisibleStash: { InventoryUIElement: { } invRect } visibleStash }, _) => (visibleStash, invRect),
-            (_, { IsVisible: true, VisibleStash: { InventoryUIElement: { } invRect } visibleStash }) => (visibleStash, invRect),
-            _ => (null, null)
-        };
+        var stashElement = InGameState.IngameUi.StashElement is { IsVisible: true } se ? se
+            : InGameState.IngameUi.GuildStashElement is { IsVisible: true } ge ? ge
+            : null;
+        var inventory = stashElement == null ? null : stashElement.VisibleStash ?? FindVisibleStashFallback(stashElement);
+        ExileCore2.PoEMemory.Element rectElement = inventory == null ? null : inventory.InventoryUIElement ?? inventory;
 
-        const float buttonSize = 37;
+        float buttonSize = Settings.MoveToInventoryButtonSize;
         var highlightedItemsFound = false;
         if (inventory != null)
         {
@@ -413,6 +433,10 @@ public class HighlightedItems : BaseSettingsPlugin<Settings>
             var buttonRect = new RectangleF(buttonPos.X, buttonPos.Y, buttonSize, buttonSize);
 
             Graphics.DrawImage("pick.png", buttonRect);
+
+            // second button above stash grid top-left: inventory dump icon flipped 180°
+            var topButtonRect = new RectangleF(stashRect.Left + buttonSize / 2, stashRect.Top - buttonSize, buttonSize, buttonSize);
+            Graphics.DrawImage("pickL.png", topButtonRect, FlippedUv);
 
             var highlightedItems = GetHighlightedItems(inventory, itemFilter);
             highlightedItemsFound = highlightedItems.Any();
@@ -440,11 +464,15 @@ public class HighlightedItems : BaseSettingsPlugin<Settings>
                     : $"{stackSizes}"
                 : $"{highlightedItems.Count}";
 
-            var countPos = new Vector2(buttonRect.Left - 2, buttonRect.Center.Y - 11);
+            var countPos = new Vector2(buttonRect.Left - 2, buttonRect.Center.Y - Settings.TextSizes.ItemCounts.Value / 2 - 3);
+            using (TextSizing.TextSize.Use(Graphics, Settings.TextSizes.ItemCounts))
+            {
             Graphics.DrawText($"{countText}", countPos with { Y = countPos.Y + 2 }, Color.Black, FontAlign.Right);
             Graphics.DrawText($"{countText}", countPos with { X = countPos.X - 2 }, Color.White, FontAlign.Right);
+            }
 
             if (IsButtonPressed(buttonRect) ||
+                IsButtonPressed(topButtonRect) ||
                 Input.IsKeyDown(Settings.MoveToInventoryHotkey.Value))
             {
                 var orderedItems = highlightedItems
@@ -456,6 +484,16 @@ public class HighlightedItems : BaseSettingsPlugin<Settings>
         }
         else
         {
+            // stash open but tab unreadable: show the button greyed so it's visible that the tab can't be read
+            if (stashElement != null)
+            {
+                var r = stashElement.GetClientRectCache;
+                var greyRect = new RectangleF(r.Left + buttonSize / 2, r.Top - buttonSize, buttonSize, buttonSize);
+                Graphics.DrawImage("pickL.png", greyRect, FlippedUv, Color.Gray);
+                if (IsButtonPressed(greyRect))
+                    DebugWindow.LogError("HighlightedItems: can't read this stash tab (no inventory found)");
+            }
+
             if (Settings.ResetCustomFilterOnPanelClose)
             {
                 _customStashFilter = "";
@@ -474,10 +512,11 @@ public class HighlightedItems : BaseSettingsPlugin<Settings>
             if (Settings.DumpButtonEnable && IsStashTargetOpened)
             {
                 //Determine Inventory Pickup Button position and draw
+                float stashButtonSize = Settings.MoveToStashButtonSize;
                 var buttonPos = Settings.UseCustomMoveToStashButtonPosition
                     ? Settings.CustomMoveToStashButtonPosition
-                    : inventoryRect.TopLeft + new Vector2(buttonSize / 2, -buttonSize);
-                var buttonRect = new RectangleF(buttonPos.X, buttonPos.Y, buttonSize, buttonSize);
+                    : inventoryRect.TopLeft + new Vector2(stashButtonSize / 2, -stashButtonSize);
+                var buttonRect = new RectangleF(buttonPos.X, buttonPos.Y, stashButtonSize, stashButtonSize);
 
                 if (isCustomFilter)
                 {
@@ -507,7 +546,15 @@ public class HighlightedItems : BaseSettingsPlugin<Settings>
                         .ThenBy(x => x.PosY)
                         .ToList();
 
-                    _currentOperation = MoveItemsToStash(inventoryItems);
+                    _currentOperation = MoveItemsToStash(inventoryItems, itemFilter);
+                }
+
+                if (Settings.SortButtonEnable && InGameState.IngameUi.StashElement.IsVisible)
+                {
+                    var sortRect = new RectangleF(buttonRect.Right + 6, buttonRect.Top, Settings.SortToStashButtonSize, Settings.SortToStashButtonSize);
+                    Graphics.DrawImage("pickL.png", sortRect, Color.Gold);
+                    if (_currentOperation == null && (IsButtonPressed(sortRect) || Input.IsKeyDown(Settings.SortToStashHotkey.Value)))
+                        _currentOperation = MoveItemsByRules();
                 }
             }
         }
@@ -564,7 +611,7 @@ public class HighlightedItems : BaseSettingsPlugin<Settings>
         }
     }
 
-    private async SyncTask<bool> MoveItemsToStash(List<ServerInventory.InventSlotItem> items)
+    private async SyncTask<bool> MoveItemsToStash(List<ServerInventory.InventSlotItem> items, Predicate<Entity> itemFilter)
     {
         if (!await MoveItemsCommonPreamble())
         {
@@ -599,6 +646,9 @@ public class HighlightedItems : BaseSettingsPlugin<Settings>
             await MoveItem(item.GetClientRect().Center);
         }
 
+        Keyboard.KeyUp(Keys.LControlKey);
+        await Wait(KeyDelay, false);
+        await MoveLeftoversToDump(itemFilter);
         await StopMovingItems();
         return true;
     }
@@ -619,6 +669,25 @@ public class HighlightedItems : BaseSettingsPlugin<Settings>
         || InGameState.IngameUi.GuildStashElement.IsVisible;
 
     private List<RectangleF> _itemsToMove = null;
+    // StashTabContainer fields read empty on this game version (VisibleStash null, AllInventories 0),
+    // but StashInventoryPanel has one child per tab; the visible one holds the tab's Inventory at [0] (or itself).
+    private static Inventory FindVisibleStashFallback(ExileCore2.PoEMemory.Elements.StashElement stash)
+    {
+        var tab = stash.StashInventoryPanel?.Children.FirstOrDefault(x => x.IsVisible);
+        if (tab == null)
+            return null;
+
+        foreach (var el in new[] { tab.GetChildAtIndex(0), tab })
+        {
+            var inv = el?.AsObject<Inventory>();
+            if (inv is { InvType: not InventoryType.InvalidInventory, InventoryUIElement: not null, VisibleInventoryItems: not null })
+                return inv;
+        }
+
+        return null;
+    }
+
+    private static readonly RectangleF FlippedUv = new(1, 1, -1, -1);
     private Vector2i _prevMousePos = Vector2i.Zero;
 
     private async SyncTask<bool> MoveItemsToInventory(List<NormalInventoryItem> items)

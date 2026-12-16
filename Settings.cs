@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 using ExileCore2.Shared.Attributes;
@@ -14,6 +14,7 @@ public class Settings : ISettings
     public bool[,] IgnoredCells { get; set; } = new bool[5, 12];
 
     public ToggleNode Enable { get; set; } = new(true);
+    public TextSizing.TextSizeSettings TextSizes { get; set; } = new();
 
     [Menu("Enable Inventory Dump Button")]
     public ToggleNode DumpButtonEnable { get; set; } = new(true);
@@ -53,6 +54,19 @@ public class Settings : ISettings
 
     public ToggleNode VerifyButtonIsNotObstructed { get; set; } = new(true);
 
+    [Menu("Move to Inventory Button Size", "Size in pixels of the round arrow buttons on your stash")]
+    public RangeNode<int> MoveToInventoryButtonSize { get; set; } = new(37, 16, 150);
+
+    [Menu("Move to Stash Button Size", "Size in pixels of the round arrow button on your inventory")]
+    public RangeNode<int> MoveToStashButtonSize { get; set; } = new(74, 16, 150);
+
+    [Menu("Sort To Stash Button Size", "Size in pixels of the gold arrow button on your inventory")]
+    public RangeNode<int> SortToStashButtonSize { get; set; } = new(74, 16, 150);
+
+    // False until the saved size from before the default was doubled has been updated once
+    [IgnoreMenu]
+    public bool StashButtonSizeDoubled { get; set; }
+
     public ToggleNode UseCustomMoveToStashButtonPosition { get; set; } = new(false);
 
     [ConditionalDisplay(nameof(UseCustomMoveToStashButtonPosition))]
@@ -71,5 +85,23 @@ public class Settings : ISettings
 
     [IgnoreMenu]
     public bool OpenSavedFilterList { get; set; } = true;
+
+    [Menu("Enable Sort To Stash Button", "Inventory button that moves items to stash tabs by the rules below")]
+    public ToggleNode SortButtonEnable { get; set; } = new(true);
+
+    public HotkeyNode SortToStashHotkey { get; set; } = new(Keys.None);
+
+    [Menu("Debug Tab Navigation", "Draw found stash tab labels and plugin clicks; log each click")]
+    public ToggleNode DebugTabNavigation { get; set; } = new(false);
+
+    [IgnoreMenu]
+    public List<StashRule> StashRules { get; set; } = null;
+
+    [IgnoreMenu]
+    public int StashRulesVersion { get; set; } = 0;
+
+    // Comma-separated stash tabs for items that were left in the inventory. Empty turns it off
+    [IgnoreMenu]
+    public string DumpTabs { get; set; } = "DUMP";
 
 }
